@@ -2,204 +2,617 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>伴读 bandu · 语音轮次对话</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
     <style>
+      /* 全屏自适应（手机 / 平板 / PC）+ 呼吸球 + 玻璃拟态字幕，视觉源自 docs/ui-demo.html */
       :root {
-        --bg: #0f1220;
-        --card: #191d31;
-        --line: #2a3050;
-        --text: #eef1ff;
-        --muted: #98a0c0;
-        --user: #2f6feb;
-        --bot: #23304d;
-        --ok: #37d39b;
-        --warn: #ffb454;
-        --err: #ff6b6b;
+        --bg0: #070b1a;
+        --bg1: #141032;
+        --bg2: #1f1240;
+        --ink: #eaf0ff;
+        --ink-2: #9aa3c7;
+        --ink-3: #5c648a;
+        --accent: #4de1ff;
+        --accent-2: #7b5cff;
+        --pink: #ff7eb6;
+        --glass: rgba(255, 255, 255, 0.06);
+        --glass-border: rgba(255, 255, 255, 0.12);
+        --radius: 22px;
       }
+
       * {
+        margin: 0;
+        padding: 0;
         box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
       }
+
+      html,
       body {
-        margin: 0;
-        min-height: 100vh;
-        background: radial-gradient(1200px 600px at 50% -10%, #1b2140, var(--bg));
-        color: var(--text);
-        font: 16px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+        height: 100%;
+        font-family: -apple-system, "SF Pro Display", "PingFang SC", "Microsoft YaHei", "Segoe UI",
+          sans-serif;
+        background: #04060f;
+        color: var(--ink);
+        overflow: hidden;
       }
-      main {
-        max-width: 760px;
-        margin: 0 auto;
-        padding: 24px 16px 48px;
+
+      /* ---------- 全屏应用壳：无手机边框，占满视口（安全区适配刘海/圆角） ---------- */
+      .stage {
+        height: 100vh;
+        height: 100dvh;
         display: flex;
-        flex-direction: column;
-        gap: 16px;
-        min-height: 100vh;
+        background:
+          radial-gradient(ellipse 60% 40% at 20% 10%, rgba(77, 225, 255, 0.05), transparent 60%),
+          radial-gradient(ellipse 50% 45% at 85% 85%, rgba(123, 92, 255, 0.07), transparent 60%),
+          #04060f;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
       }
-      header h1 {
-        margin: 0;
-        font-size: 26px;
-        letter-spacing: 1px;
+
+      /* ---------- 主容器：顶栏 / 字幕区 / 控制区 三段栅格 ---------- */
+      .phone {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        background:
+          radial-gradient(ellipse 90% 55% at 50% 22%, rgba(60, 40, 130, 0.55), transparent 70%),
+          radial-gradient(ellipse 120% 60% at 50% 105%, rgba(77, 225, 255, 0.1), transparent 55%),
+          linear-gradient(168deg, var(--bg1) 0%, var(--bg0) 48%, var(--bg2) 100%);
+        user-select: none;
       }
-      .sub {
-        margin: 4px 0 0;
-        color: var(--muted);
-        font-size: 14px;
+
+      /* 星点 */
+      .phone::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image:
+          radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.35), transparent),
+          radial-gradient(1px 1px at 78% 12%, rgba(255, 255, 255, 0.28), transparent),
+          radial-gradient(1.5px 1.5px at 60% 30%, rgba(255, 255, 255, 0.22), transparent),
+          radial-gradient(1px 1px at 30% 8%, rgba(255, 255, 255, 0.3), transparent),
+          radial-gradient(1px 1px at 88% 40%, rgba(255, 255, 255, 0.18), transparent),
+          radial-gradient(1.5px 1.5px at 8% 48%, rgba(255, 255, 255, 0.16), transparent);
+        pointer-events: none;
+        z-index: 0;
       }
-      .bar {
+
+      .phone > * {
+        position: relative;
+        z-index: 1;
+      }
+
+      /* ---------- 顶栏 ---------- */
+      .top-bar {
         display: flex;
         align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
+        justify-content: space-between;
+        padding: 18px 22px 6px;
+        flex: 0 0 auto;
       }
-      .badge {
-        padding: 6px 14px;
+
+      .brand {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .brand-name {
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+      }
+      .brand-sub {
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.22em;
+        color: var(--ink-3);
+        text-transform: uppercase;
+      }
+
+      .state-pill {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 12px;
         border-radius: 999px;
-        border: 1px solid var(--line);
-        background: var(--card);
-        font-size: 14px;
-        white-space: nowrap;
+        background: var(--glass);
+        border: 1px solid var(--glass-border);
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+        color: var(--ink-2);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        transition: color 0.3s, border-color 0.3s;
       }
-      .badge[data-phase="listening"] {
-        border-color: var(--ok);
-        color: var(--ok);
+      .state-pill .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 8px var(--accent);
+        transition: background 0.3s, box-shadow 0.3s;
       }
-      .badge[data-phase="thinking"] {
-        border-color: var(--warn);
-        color: var(--warn);
+      .phone[data-state="listening"] .state-pill {
+        color: var(--accent);
+        border-color: rgba(77, 225, 255, 0.35);
       }
-      .badge[data-phase="speaking"] {
-        border-color: var(--user);
-        color: #9dc0ff;
+      .phone[data-state="listening"] .dot {
+        background: var(--accent);
+        box-shadow: 0 0 10px var(--accent);
+        animation: blink 1.2s ease-in-out infinite;
       }
-      .muted {
-        color: var(--muted);
-        font-size: 13px;
+      .phone[data-state="thinking"] .state-pill {
+        color: #b49aff;
+        border-color: rgba(180, 154, 255, 0.35);
       }
-      #transcript {
+      .phone[data-state="thinking"] .dot {
+        background: #b49aff;
+        box-shadow: 0 0 10px #b49aff;
+        animation: blink 0.7s ease-in-out infinite;
+      }
+      .phone[data-state="speaking"] .state-pill {
+        color: var(--pink);
+        border-color: rgba(255, 126, 182, 0.4);
+      }
+      .phone[data-state="speaking"] .dot {
+        background: var(--pink);
+        box-shadow: 0 0 10px var(--pink);
+        animation: blink 0.5s ease-in-out infinite;
+      }
+
+      @keyframes blink {
+        50% {
+          opacity: 0.35;
+        }
+      }
+
+      /* 打断冲击波（以语音按钮为圆心） */
+      .ripple {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 126, 182, 0.8);
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .ripple.play {
+        animation: ripple-out 0.55s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+      }
+      @keyframes ripple-out {
+        0% {
+          opacity: 0.9;
+          transform: translate(-50%, -50%) scale(0.6);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(-50%, -50%) scale(7);
+        }
+      }
+
+      /* ---------- 对话区 ---------- */
+      .chat-zone {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 4px 18px 8px;
+      }
+      .chat {
         flex: 1;
+        min-height: 0;
         overflow-y: auto;
         display: flex;
         flex-direction: column;
         gap: 10px;
-        padding: 4px 2px;
-        min-height: 240px;
-        max-height: 58vh;
+        padding: 6px 2px 10px;
+        scrollbar-width: none;
+        mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 6px), transparent 100%);
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 6px), transparent 100%);
       }
+      .chat::-webkit-scrollbar {
+        display: none;
+      }
+
       .bubble {
-        max-width: 85%;
+        max-width: 82%;
         padding: 10px 14px;
-        border-radius: 16px;
-        background: var(--bot);
-        border: 1px solid var(--line);
-        white-space: pre-wrap;
+        font-size: 14px;
+        line-height: 1.55;
+        border-radius: var(--radius);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        animation: bubble-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
         word-break: break-word;
+        white-space: pre-wrap;
+      }
+      @keyframes bubble-in {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.97);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
       }
       .bubble.user {
         align-self: flex-end;
-        background: var(--user);
-        border-color: transparent;
+        background: linear-gradient(135deg, rgba(77, 225, 255, 0.16), rgba(123, 92, 255, 0.14));
+        border: 1px solid rgba(77, 225, 255, 0.28);
+        border-bottom-right-radius: 6px;
+        color: var(--ink);
+      }
+      .bubble.bot {
+        align-self: flex-start;
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-bottom-left-radius: 6px;
+        color: var(--ink);
       }
       .bubble.system {
         align-self: center;
         background: transparent;
-        border-style: dashed;
-        color: var(--muted);
-        font-size: 14px;
+        border: 1px dashed rgba(255, 255, 255, 0.18);
+        color: var(--ink-3);
+        font-size: 13px;
       }
       .bubble.error {
         align-self: center;
-        border-color: var(--err);
-        color: var(--err);
+        background: rgba(255, 107, 107, 0.08);
+        border: 1px solid rgba(255, 107, 107, 0.5);
+        color: #ff8a8a;
+        font-size: 13px;
       }
-      .meta {
+      .bubble.speaking-live {
+        border-color: rgba(255, 126, 182, 0.45);
+        box-shadow: 0 0 24px rgba(255, 126, 182, 0.12);
+      }
+      .bubble .meta {
+        display: block;
         margin-top: 6px;
-        color: var(--muted);
-        font-size: 12px;
+        padding-top: 6px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--ink-3);
+        font-size: 11px;
+        letter-spacing: 0.04em;
       }
-      .meter {
+
+      .chat-empty {
+        margin: auto;
+        text-align: center;
+        font-size: 12px;
+        letter-spacing: 0.1em;
+        color: var(--ink-3);
+        opacity: 0.8;
+      }
+
+      /* ---------- 控制区：单一语音主按钮（球 = 状态 + 音量环 + 操作三职合一） ---------- */
+      .control-zone {
+        flex: 0 0 auto;
         display: flex;
+        flex-direction: column;
         align-items: center;
         gap: 10px;
+        padding: 10px 24px 18px;
       }
-      .level {
-        flex: 1;
-        height: 10px;
-        border-radius: 999px;
-        background: var(--card);
-        border: 1px solid var(--line);
-        overflow: hidden;
+
+      .voice-btn {
+        position: relative;
+        width: 132px;
+        height: 132px;
+        padding: 0;
+        border: none;
+        background: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
       }
-      .level i {
-        display: block;
+      .voice-btn:disabled {
+        cursor: default;
+      }
+      .voice-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 6px;
+        border-radius: 50%;
+      }
+      .voice-btn:active:not(:disabled) .orb-canvas {
+        transform: translate(-50%, -50%) scale(0.95);
+      }
+      .voice-ring {
+        position: absolute;
+        inset: 0;
+        width: 100%;
         height: 100%;
-        width: 0%;
-        background: linear-gradient(90deg, var(--ok), var(--warn));
-        transition: width 60ms linear;
+        display: block;
       }
-      .controls {
+      .orb-canvas {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 100px;
+        height: 100px;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+        transition: transform 0.15s;
+      }
+
+      .mic-ring-track {
+        fill: none;
+        stroke: rgba(255, 255, 255, 0.07);
+        stroke-width: 6;
+      }
+      .mic-ring-level {
+        fill: none;
+        stroke: #3b82f6;
+        stroke-width: 6;
+        stroke-linecap: round;
+        stroke-dasharray: 383.3;
+        stroke-dashoffset: 383.3;
+        transform: rotate(-90deg);
+        transform-origin: 50% 50%;
+        transition: stroke 0.12s linear;
+        filter: drop-shadow(0 0 6px rgba(59, 130, 246, 0.5));
+      }
+
+      .status {
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.12em;
+        color: var(--ink-2);
+        min-height: 20px;
+        text-align: center;
+        transition: color 0.3s;
+      }
+      .phone[data-state="listening"] .status {
+        color: var(--accent);
+      }
+      .phone[data-state="thinking"] .status {
+        color: #b49aff;
+      }
+      .phone[data-state="speaking"] .status {
+        color: var(--pink);
+      }
+
+      .dots::after {
+        content: "";
+        display: inline-block;
+        width: 1.4em;
+        text-align: left;
+        animation: dots 1.2s steps(4) infinite;
+      }
+      @keyframes dots {
+        0% {
+          content: "";
+        }
+        25% {
+          content: "·";
+        }
+        50% {
+          content: "··";
+        }
+        75% {
+          content: "···";
+        }
+      }
+
+      /* 安静的次级操作：小芯片（不再是并列大按钮） */
+      .chip-row {
         display: flex;
         gap: 10px;
-        flex-wrap: wrap;
+        justify-content: center;
       }
-      button {
-        flex: 1;
-        min-width: 120px;
-        padding: 14px 18px;
-        font-size: 16px;
-        font-family: inherit;
-        color: var(--text);
-        background: var(--card);
-        border: 1px solid var(--line);
-        border-radius: 14px;
+      .chip {
+        appearance: none;
+        min-height: 44px; /* 儿童/触控目标下限（Apple HIG 44pt） */
+        min-width: 88px;
+        padding: 0 18px;
+        border-radius: 999px;
+        border: 1px solid var(--glass-border);
+        background: var(--glass);
+        color: var(--ink-2);
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        letter-spacing: 0.1em;
         cursor: pointer;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        transition: background 0.25s, color 0.25s, border-color 0.25s, transform 0.15s,
+          opacity 0.25s;
       }
-      button:hover:not(:disabled) {
-        border-color: var(--user);
+      .chip:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--ink);
+        border-color: rgba(255, 255, 255, 0.28);
       }
-      button:disabled {
-        opacity: 0.4;
-        cursor: not-allowed;
+      .chip:active {
+        transform: scale(0.96);
       }
-      button.primary {
-        background: var(--user);
-        border-color: transparent;
-        font-weight: 600;
+      .chip[aria-pressed="false"] {
+        opacity: 0.55;
       }
-      #hint {
-        min-height: 20px;
+      .chip:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      /* 无障碍：减动效偏好下关闭装饰性动画（R10） */
+      @media (prefers-reduced-motion: reduce) {
+        .bubble {
+          animation: none;
+        }
+        .ripple {
+          display: none;
+        }
+        .voice-btn:active:not(:disabled) .orb-canvas {
+          transform: translate(-50%, -50%);
+        }
+      }
+
+      .meta-line {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 10px;
+        width: 100%;
+        font-size: 10.5px;
+        letter-spacing: 0.06em;
+        color: var(--ink-3);
+        min-height: 16px;
+        line-height: 1.5;
+      }
+      .meta-line #hint {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .meta-line .telemetry {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        opacity: 0.8;
+      }
+
+      /* ---------- 响应式：手机 <640 / 平板 640–1023 / PC 与平板横屏 ≥1024 ---------- */
+      @media (min-width: 640px) {
+        .top-bar {
+          padding: 22px 28px 8px;
+        }
+        .chat-zone {
+          padding: 8px 28px 14px;
+        }
+        .control-zone {
+          gap: 12px;
+          padding: 12px 28px 22px;
+        }
+        .bubble {
+          font-size: 15px;
+          max-width: min(78%, 640px);
+        }
+        .voice-btn {
+          width: 148px;
+          height: 148px;
+        }
+        .orb-canvas {
+          width: 112px;
+          height: 112px;
+        }
+        .status {
+          font-size: 15px;
+        }
+      }
+
+      @media (min-width: 1024px) {
+        /* PC/横屏平板：字幕主区 + 右侧控制面板双列 */
+        .phone {
+          grid-template-columns: minmax(0, 1fr) 360px;
+          grid-template-rows: auto minmax(0, 1fr);
+          grid-template-areas:
+            "top top"
+            "chat control";
+        }
+        .top-bar {
+          grid-area: top;
+          padding: 24px 36px 10px;
+        }
+        .brand-name {
+          font-size: 18px;
+        }
+        .chat-zone {
+          grid-area: chat;
+          padding: 12px 36px 24px;
+        }
+        .control-zone {
+          grid-area: control;
+          justify-content: center;
+          gap: 16px;
+          padding: 28px 36px;
+          border-left: 1px solid rgba(255, 255, 255, 0.06);
+          background: rgba(255, 255, 255, 0.02);
+        }
+        /* 字幕限宽居中，宽屏可读 */
+        .chat {
+          max-width: 860px;
+          margin: 0 auto;
+        }
+        .bubble {
+          font-size: 15.5px;
+          max-width: min(72%, 640px);
+        }
+        .voice-btn {
+          width: 160px;
+          height: 160px;
+        }
+        .orb-canvas {
+          width: 122px;
+          height: 122px;
+        }
+        .status {
+          font-size: 16px;
+        }
+        .meta-line {
+          flex-direction: column;
+          align-items: center;
+          gap: 4px;
+        }
+        .meta-line #hint {
+          white-space: normal;
+          text-align: center;
+        }
       }
     </style>
   </head>
   <body>
-    <main>
-      <header>
-        <h1>伴读 bandu</h1>
-        <p class="sub">语音轮次对话：你说完一句 → 伴读答一句。它说话时不听你说，想插话点「跳过回答」。</p>
-      </header>
+    <div class="stage">
+      <div class="phone" id="phone" data-state="idle">
+        <!-- 顶栏 -->
+        <header class="top-bar">
+          <div class="brand">
+            <span class="brand-name">伴读</span>
+            <span class="brand-sub">Voice Companion</span>
+          </div>
+          <div class="state-pill"><span class="dot"></span><span id="phase" data-phase="idle">待机</span></div>
+        </header>
 
-      <section class="bar">
-        <span id="phase" class="badge" data-phase="idle">未连接</span>
-        <span id="session" class="muted"></span>
-      </section>
+        <!-- 对话区 -->
+        <section class="chat-zone">
+          <div class="chat" id="transcript" aria-live="polite">
+            <div class="chat-empty" id="chatEmpty">对话会显示在这里</div>
+          </div>
+        </section>
 
-      <section id="transcript" aria-live="polite"></section>
-
-      <section class="meter">
-        <div class="level"><i id="level"></i></div>
-        <span id="vad" class="muted">底噪 — · 阈值 —</span>
-      </section>
-
-      <section class="controls">
-        <button id="toggle" class="primary">开始对话</button>
-        <button id="done" disabled>说完了</button>
-        <button id="skip" disabled>跳过回答</button>
-      </section>
-
-      <p id="hint" class="muted">
-        麦克风需要安全上下文：用 http://localhost（或 127.0.0.1）打开本页，或走 https。
-      </p>
-    </main>
+        <!-- 控制区：一个随状态变形的主按钮 + 两个安静小芯片（R3/R4） -->
+        <section class="control-zone">
+          <button class="voice-btn" id="voiceBtn" type="button" aria-label="开始对话">
+            <svg class="voice-ring" viewBox="0 0 132 132" aria-hidden="true">
+              <circle class="mic-ring-track" cx="66" cy="66" r="61" />
+              <circle class="mic-ring-level" id="micLevel" cx="66" cy="66" r="61" />
+            </svg>
+            <canvas class="orb-canvas" id="orbCanvas" width="520" height="520"></canvas>
+            <div class="ripple" id="ripple"></div>
+          </button>
+          <div class="status" id="status">开始对话</div>
+          <div class="chip-row">
+            <button class="chip" id="stop" type="button" hidden>结束对话</button>
+            <button class="chip" id="earcon" type="button" aria-pressed="true">提示音 开</button>
+          </div>
+          <div class="meta-line">
+            <span id="hint">需用 http://localhost 或 https 打开本页（麦克风安全上下文）。</span>
+            <span class="telemetry"><span id="session"></span> · <span id="vad">底噪 — · 阈值 —</span></span>
+          </div>
+        </section>
+      </div>
+    </div>
     <script type="module" src="/static/app.js"></script>
   </body>
 </html>
