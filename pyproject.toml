@@ -1,6 +1,6 @@
 [project]
 name = "bandu"
-version = "0.1.0"
+version = "0.1.1"
 description = "伴读 bandu：面向中小学生的语音陪伴型学习助手（S1 DEMO）"
 readme = "README.md"
 requires-python = ">=3.13"

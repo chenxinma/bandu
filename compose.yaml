@@ -1,0 +1,86 @@
+# 伴读 bandu —— docker compose 编排（http + 可选 https/tls）
+#
+# 用法：
+#   cp .env.example .env          # 填入 TOKEN_PLAN_API_KEY（.env 已被 .gitignore）
+#   docker compose up -d --build  # 起 http://localhost:8000
+#   docker compose --profile tls up -d   # 额外起 https://<宿主IP>:8443
+#                                        # 需先生成 certs/（见文末 openssl 命令）
+#   docker compose logs -f bandu  # 看日志；curl localhost:8000/healthz 验活
+#
+# 注意：wslc 3.x 无 compose 子命令，wslc 环境用等价 run：
+#   wslc run -d --name bandu -e TOKEN_PLAN_API_KEY=… -p 8000:8000 bandu:0.1.1
+#   wslc run -d --name bandu-tls -e TOKEN_PLAN_API_KEY=… -p 8443:8443 \
+#     -v /mnt/d/Work/python/bandu/certs:/certs:ro bandu:0.1.1 \
+#     /app/.venv/bin/python -m uvicorn bandu.server:app --host 0.0.0.0 --port 8443 \
+#       --ssl-certfile /certs/cert.pem --ssl-keyfile /certs/key.pem
+
+x-bandu: &bandu
+  image: bandu:0.1.1
+  build: .
+  restart: unless-stopped
+  environment:
+    # 启动即校验，缺 Key 进程直接退出；也可换 ANTHROPIC_AUTH_TOKEN
+    TOKEN_PLAN_API_KEY: ${TOKEN_PLAN_API_KEY:?请在 .env 中设置 TOKEN_PLAN_API_KEY}
+
+services:
+  # ---------- http：本机体验用（localhost 是麦克风安全上下文） ----------
+  bandu:
+    <<: *bandu
+    container_name: bandu
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/app/.venv/bin/python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ---------- https：局域网/平板演示用（麦克风需安全上下文） ----------
+  # 启动前生成自签证书（SAN 必须含宿主 IP）：
+  #   mkdir -p certs && openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  #     -keyout certs/key.pem -out certs/cert.pem \
+  #     -subj "/CN=192.168.71.4" \
+  #     -addext "subjectAltName=IP:192.168.71.4,IP:127.0.0.1,DNS:localhost"
+  bandu-tls:
+    <<: *bandu
+    profiles: ["tls"]
+    container_name: bandu-tls
+    # 镜像无 ENTRYPOINT，command 覆盖默认 CMD，uvicorn 直接挂 TLS
+    command:
+      [
+        "/app/.venv/bin/python",
+        "-m",
+        "uvicorn",
+        "bandu.server:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8443",
+        "--ssl-certfile",
+        "/certs/cert.pem",
+        "--ssl-keyfile",
+        "/certs/key.pem",
+      ]
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./certs:/certs:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/app/.venv/bin/python",
+          "-c",
+          "import urllib.request, ssl; urllib.request.urlopen('https://127.0.0.1:8443/healthz', timeout=3, context=ssl._create_unverified_context())",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

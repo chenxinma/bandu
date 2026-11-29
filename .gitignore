@@ -25,3 +25,5 @@ wheels/
 
 # 知识图谱构建产物（模式文档 graph/graph-schema.md 入库）
 graph/*.lbdb
+
+/bandu-*.tar
